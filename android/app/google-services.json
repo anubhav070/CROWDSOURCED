@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "878820889104",
+    "project_id": "crowdsourcedcivic",
+    "storage_bucket": "crowdsourcedcivic.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:878820889104:android:aae28d80ed4d3d40f53095",
+        "android_client_info": {
+          "package_name": "com.example.public_comp"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCy8dj2R9aXB1n_99lBFC6Y9YJX21Ysaws"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
