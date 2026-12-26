@@ -3,11 +3,13 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:public_complaint_app/services/location_service.dart';
 import '../services/complaint_service.dart';
 import '../services/auth_service.dart';
 import '../services/location_service.dart';
 import '../services/image_service.dart';
 import '../models/complaint_model.dart';
+
 
 class FileComplaintScreen extends StatefulWidget {
   const FileComplaintScreen({Key? key}) : super(key: key);

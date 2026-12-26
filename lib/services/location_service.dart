@@ -1,5 +1,4 @@
 import 'package:geolocator/geolocator.dart';
-import 'package:permission_handler/permission_handler.dart';
 import 'package:geocoding/geocoding.dart';
 
 class LocationService {
@@ -34,13 +33,19 @@ class LocationService {
     }
 
     if (permission == LocationPermission.deniedForever) {
-      throw Exception('Location permissions are permanently denied, we cannot request permissions.');
+      throw Exception(
+          'Location permissions are permanently denied, we cannot request permissions.');
     }
 
     return await Geolocator.getCurrentPosition(
-      desiredAccuracy: LocationAccuracy.high,
+      locationSettings: const LocationSettings(
+        accuracy: LocationAccuracy.high,
+      ),
     );
   }
+
+  // Alias for CommunityFeedScreen (calls getCurrentLocation)
+  Future<Position> getCurrentLocation() => getCurrentPosition();
 
   // Get address from coordinates (optional)
   Future<String> getAddressFromLatLng(double lat, double lng) async {

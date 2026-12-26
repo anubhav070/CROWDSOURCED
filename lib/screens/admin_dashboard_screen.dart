@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:public_complaint_app/generated/app_localizations.dart';
+import 'package:public_complaint_app/screens/add_officer_screen.dart';
 
 import '../models/complaint_model.dart';
 import '../services/auth_service.dart';
 import '../services/complaint_service.dart';
+import 'assign_officer_screen.dart';
 import 'complaint_details_screen.dart';
+import 'leaderboard_screen.dart';
+import 'verify_resolution_screen.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
   const AdminDashboardScreen({super.key});
@@ -64,7 +68,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
   Future<void> _updateStatus(Complaint complaint, String newStatus) async {
     if (complaint.id == null) {
-      _showSnackBar('Unable to update this complaint (missing ID).', isError: true);
+      _showSnackBar('Unable to update this complaint (missing ID).',
+          isError: true);
       return;
     }
 
@@ -82,7 +87,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       builder: (dialogContext) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text('Admin Sign Out'),
-        content: const Text('Are you sure you want to sign out from Admin Portal?'),
+        content:
+            const Text('Are you sure you want to sign out from Admin Portal?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
@@ -132,13 +138,40 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         ),
         actions: [
           IconButton(
+            tooltip: 'Leaderboard',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const LeaderboardScreen()),
+              );
+            },
+            icon: const Icon(Icons.emoji_events_outlined),
+          ),
+          IconButton(
             tooltip: 'Sign out',
             onPressed: () => _showLogoutDialog(authService),
             icon: const Icon(Icons.logout_rounded),
           ),
         ],
       ),
+            floatingActionButton: FloatingActionButton.extended(
+        onPressed: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const AddOfficerScreen()),
+          );
+        },
+        backgroundColor: Colors.blue.shade800,
+        foregroundColor: Colors.white,
+        icon: const Icon(Icons.person_add_alt_1_rounded),
+        label: const Text(
+          'Add Officer',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+      ),
+
       body: StreamBuilder<List<Complaint>>(
+        
         stream: _complaintService.getAllComplaints(),
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting &&
@@ -204,10 +237,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
           return Column(
             children: [
-              // Top Gradient Header with 4 Stat Cards
               _buildHeaderStats(complaints),
-
-              // Search & Filter Bar + Complaints List
               Expanded(
                 child: RefreshIndicator(
                   onRefresh: () async {
@@ -222,8 +252,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       children: [
                         _buildSearchAndFilters(),
                         const SizedBox(height: 16),
-
-                        // Results Count Header
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
@@ -254,7 +282,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                           ],
                         ),
                         const SizedBox(height: 12),
-
                         if (filteredComplaints.isEmpty)
                           _buildEmptyState()
                         else
@@ -309,7 +336,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.blue.shade900.withOpacity(0.18),
+            color: Colors.blue.shade900.withValues(alpha: 0.18),
             blurRadius: 10,
             offset: const Offset(0, 5),
           ),
@@ -322,7 +349,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             'Civic Operations Overview',
             style: TextStyle(
               fontSize: 13.5,
-              color: Colors.white.withOpacity(0.85),
+              color: Colors.white.withValues(alpha: 0.85),
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -373,9 +400,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.14),
+          color: Colors.white.withValues(alpha: 0.14),
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: Colors.white.withOpacity(0.22)),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -395,7 +422,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               title,
               style: TextStyle(
                 fontSize: 11,
-                color: Colors.white.withOpacity(0.85),
+                color: Colors.white.withValues(alpha: 0.85),
                 fontWeight: FontWeight.w500,
               ),
               maxLines: 1,
@@ -421,7 +448,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.04),
+            color: Colors.black.withValues(alpha: 0.04),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),
@@ -429,14 +456,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       ),
       child: Column(
         children: [
-          // Search Field
           TextField(
             controller: _searchController,
             onChanged: (val) => setState(() => _searchQuery = val),
             decoration: InputDecoration(
               hintText: 'Search by title, citizen name, or location...',
               hintStyle: TextStyle(fontSize: 13.5, color: Colors.grey.shade500),
-              prefixIcon: Icon(Icons.search_rounded, color: Colors.blue.shade700),
+              prefixIcon:
+                  Icon(Icons.search_rounded, color: Colors.blue.shade700),
               suffixIcon: _searchQuery.isNotEmpty
                   ? IconButton(
                       icon: const Icon(Icons.close_rounded, size: 18),
@@ -461,13 +488,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             ),
           ),
           const SizedBox(height: 12),
-
-          // Side-by-Side Responsive Dropdown Filters
           Row(
             children: [
               Expanded(
                 child: DropdownButtonFormField<String>(
-                  value: safeCategory,
+                  initialValue: safeCategory,
                   isExpanded: true,
                   decoration: InputDecoration(
                     labelText: 'Category',
@@ -505,7 +530,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: DropdownButtonFormField<String>(
-                  value: safeStatus,
+                  initialValue: safeStatus,
                   isExpanded: true,
                   decoration: InputDecoration(
                     labelText: 'Status',
@@ -552,6 +577,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     final categoryColor =
         ComplaintCategories.getCategoryColor(complaint.category);
     final statusColor = ComplaintStatus.getStatusColor(complaint.status);
+    final statusLower = complaint.status.toLowerCase();
+    final isResolved = complaint.status == ComplaintStatus.resolved;
+    final isPendingVerify = statusLower == 'pending admin verification';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
@@ -560,7 +588,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),
@@ -590,7 +618,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     Container(
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: categoryColor.withOpacity(0.12),
+                        color: categoryColor.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Icon(
@@ -670,10 +698,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 10, vertical: 5),
                       decoration: BoxDecoration(
-                        color: statusColor.withOpacity(0.12),
+                        color: statusColor.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(20),
-                        border:
-                            Border.all(color: statusColor.withOpacity(0.35)),
+                        border: Border.all(
+                            color: statusColor.withValues(alpha: 0.35)),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -769,13 +797,85 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 Divider(height: 1, color: Colors.grey.shade200),
                 const SizedBox(height: 12),
 
-                // Status Controls Footer
+                // Existing Status Controls Footer
                 _StatusControls(
                   complaint: complaint,
                   onStatusChanged: (value) => _updateStatus(complaint, value),
                   onMarkResolved: () =>
                       _updateStatus(complaint, ComplaintStatus.resolved),
                 ),
+
+                // NEW: Officer Assign & Verify/Samman Action Row
+                if (!isResolved && complaint.id != null) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => AssignOfficerScreen(
+                                  complaintId: complaint.id!,
+                                  title: complaint.title,
+                                  category: complaint.category,
+                                  priority: 'High',
+                                ),
+                              ),
+                            );
+                          },
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.blue.shade800,
+                            side: BorderSide(color: Colors.blue.shade300),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          icon: const Icon(Icons.person_add_alt_1, size: 17),
+                          label: const Text(
+                            'Assign Officer',
+                            style: TextStyle(fontSize: 12.5),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => VerifyResolutionScreen(
+                                  complaintId: complaint.id!,
+                                  title: complaint.title,
+                                  citizenName: complaint.displayUserName,
+                                  officerName: 'Assigned Officer',
+                                  areaName: complaint.location ?? 'Local Ward',
+                                ),
+                              ),
+                            );
+                          },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: isPendingVerify
+                                ? Colors.green.shade700
+                                : Colors.teal.shade700,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          icon: const Icon(Icons.workspace_premium, size: 17),
+                          label: const Text(
+                            'Verify & Honour',
+                            style: TextStyle(fontSize: 12.5),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -857,7 +957,7 @@ class _StatusControls extends StatelessWidget {
       children: [
         Expanded(
           child: DropdownButtonFormField<String>(
-            value: safeDropdownValue,
+            initialValue: safeDropdownValue,
             isExpanded: true,
             decoration: InputDecoration(
               labelText: 'Change Status',
@@ -919,5 +1019,6 @@ class _StatusControls extends StatelessWidget {
         ),
       ],
     );
+    
   }
 }

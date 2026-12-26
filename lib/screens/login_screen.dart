@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:public_complaint_app/screens/officer_login_screen.dart';
 import '../services/auth_service.dart';
 import 'signup_screen.dart';
 import 'admin_login_screen.dart';
@@ -449,7 +450,17 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                           ),
                           const SizedBox(height: 16),
-
+const SizedBox(height: 8),
+TextButton.icon(
+  onPressed: () {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const OfficerLoginScreen()),
+    );
+  },
+  icon: const Icon(Icons.engineering_outlined, size: 18),
+  label: const Text('Field Officer Login'),
+),
                           // Bottom Links: Create Account & Admin Login
                           Wrap(
                             alignment: WrapAlignment.center,

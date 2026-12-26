@@ -6,21 +6,22 @@ class StorageService {
   final FirebaseStorage _storage = FirebaseStorage.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
-  // Upload image to Firebase Storage
-  Future<String> uploadComplaintImage(File imageFile) async {
+  // Generic image upload (used by Officer SubmitResolutionScreen)
+  Future<String> uploadImage(
+    File imageFile, {
+    String folder = 'resolutions',
+  }) async {
     try {
       final user = _auth.currentUser;
       if (user == null) {
         throw Exception('User not authenticated');
       }
 
-      // Create unique filename
-      String fileName = 'complaints/${user.uid}/${DateTime.now().millisecondsSinceEpoch}.jpg';
-      
-      // Create reference to the file
+      String fileName =
+          '$folder/${user.uid}/${DateTime.now().millisecondsSinceEpoch}.jpg';
+
       Reference storageRef = _storage.ref().child(fileName);
-      
-      // Upload file
+
       UploadTask uploadTask = storageRef.putFile(
         imageFile,
         SettableMetadata(
@@ -32,16 +33,16 @@ class StorageService {
         ),
       );
 
-      // Wait for upload to complete
       TaskSnapshot snapshot = await uploadTask;
-      
-      // Get download URL
-      String downloadUrl = await snapshot.ref.getDownloadURL();
-      
-      return downloadUrl;
+      return await snapshot.ref.getDownloadURL();
     } catch (e) {
       throw Exception('Failed to upload image: $e');
     }
+  }
+
+  // Upload complaint image to Firebase Storage
+  Future<String> uploadComplaintImage(File imageFile) async {
+    return uploadImage(imageFile, folder: 'complaints');
   }
 
   // Delete image from Firebase Storage
@@ -50,10 +51,10 @@ class StorageService {
       // Extract file path from URL
       Uri uri = Uri.parse(imageUrl);
       String filePath = uri.path.split('/o/')[1].split('?')[0];
-      
+
       // Decode URL encoded characters
       filePath = Uri.decodeFull(filePath);
-      
+
       Reference storageRef = _storage.ref().child(filePath);
       await storageRef.delete();
     } catch (e) {
@@ -69,13 +70,13 @@ class StorageService {
 
       Reference userFolderRef = _storage.ref().child('complaints/${user.uid}');
       ListResult result = await userFolderRef.listAll();
-      
+
       int totalSize = 0;
       for (var item in result.items) {
         final metadata = await item.getMetadata();
         totalSize += metadata.size ?? 0;
       }
-      
+
       return totalSize;
     } catch (e) {
       return 0;

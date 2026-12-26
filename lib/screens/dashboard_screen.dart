@@ -8,6 +8,7 @@ import 'file_complaint_screen.dart';
 import 'profile_screen.dart';
 import 'all_complaints_screen.dart';
 import 'complaint_details_screen.dart';
+import 'leaderboard_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({Key? key}) : super(key: key);
@@ -22,6 +23,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Future<void> _handleRefresh() async {
     setState(() {});
     await Future.delayed(const Duration(milliseconds: 500));
+  }
+
+  void _openLeaderboard(BuildContext context) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const LeaderboardScreen()),
+    );
   }
 
   @override
@@ -52,6 +60,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'Leaderboard',
+            icon: const Icon(Icons.emoji_events_rounded, color: Colors.amberAccent),
+            onPressed: () => _openLeaderboard(context),
+          ),
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: InkWell(
@@ -111,7 +124,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Quick Actions
+                        // Quick Actions (includes Leaderboard)
                         _buildQuickActions(context),
 
                         const SizedBox(height: 24),
@@ -327,7 +340,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  // Quick Actions Cards
+  // Quick Actions Cards + Leaderboard Banner
   Widget _buildQuickActions(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
 
@@ -380,7 +393,82 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           ],
         ),
+        const SizedBox(height: 12),
+        _buildLeaderboardBanner(context),
       ],
+    );
+  }
+
+  Widget _buildLeaderboardBanner(BuildContext context) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      elevation: 1.5,
+      shadowColor: Colors.black12,
+      child: InkWell(
+        onTap: () => _openLeaderboard(context),
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.amber.shade300),
+            gradient: LinearGradient(
+              colors: [
+                Colors.amber.shade50,
+                Colors.orange.shade50,
+              ],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.amber.shade600.withOpacity(0.18),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  Icons.emoji_events_rounded,
+                  color: Colors.amber.shade800,
+                  size: 24,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Civic Leaderboard & Samman',
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.grey.shade900,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'See top citizens, officers & admins rankings',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: Colors.grey.shade700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.arrow_forward_ios_rounded,
+                size: 16,
+                color: Colors.amber.shade800,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
