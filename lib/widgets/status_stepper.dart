@@ -1,115 +1,28 @@
 import 'package:flutter/material.dart';
+import '../models/complaint_model.dart';
+import 'civic_ui.dart';
 
 class StatusStepper extends StatelessWidget {
-  final String currentStatus;
-
-  const StatusStepper({super.key, required this.currentStatus});
-
-  static const List<String> _stages = [
-    'Submitted',
-    'Under Review',
-    'Assigned',
-    'In Progress',
-    'Resolved',
-  ];
-
-  int _getCurrentIndex() {
-    switch (currentStatus.toLowerCase()) {
-      case 'submitted':
-      case 'pending':
-        return 0;
-      case 'under review':
-        return 1;
-      case 'assigned':
-        return 2;
-      case 'in progress':
-      case 'pending admin verification':
-        return 3;
-      case 'resolved':
-        return 4;
-      default:
-        return 0;
-    }
+  final Complaint report;
+  const StatusStepper({super.key,required this.report});
+  @override Widget build(BuildContext context){
+    final stages=['Complaint submitted','Officer assigned','Officer at location','Photo proof submitted','Verified & resolved'];
+    final times=['createdAt','assignedAt','arrivedAt','proofSubmittedAt','resolvedAt'];
+    int stage= switch(report.status){
+      ComplaintStatus.assigned=>1,ComplaintStatus.onSite=>2,ComplaintStatus.review=>3,ComplaintStatus.resolved=>4,
+      ComplaintStatus.rework=>2,_=>0};
+    if(report.status==ComplaintStatus.rejected)stage=0;
+    return Panel(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Text('Progress timeline',style:Theme.of(context).textTheme.titleLarge),const Space(15),
+      for(int i=0;i<stages.length;i++) Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Column(children:[Container(width:27,height:27,decoration:BoxDecoration(shape:BoxShape.circle,color:i<=stage?teal:line),child:Icon(i<=stage?Icons.check_rounded:Icons.circle_outlined,color:i<=stage?Colors.white:muted,size:16)),
+          if(i<stages.length-1)Container(width:2,height:30,color:i<stage?teal:line)]),
+        const SizedBox(width:12),Expanded(child:Padding(padding:const EdgeInsets.only(top:4),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text(stages[i],style:TextStyle(fontWeight:i<=stage?FontWeight.w700:FontWeight.w400,color:i<=stage?ink:muted)),
+          if(i<=stage && report.data[times[i]] is num)Text(_date((report.data[times[i]] as num).toInt()),style:const TextStyle(fontSize:11,color:muted))
+        ]))),
+      ])
+    ]));
   }
-
-  @override
-  Widget build(BuildContext context) {
-    final activeIndex = _getCurrentIndex();
-
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Row(
-        children: List.generate(_stages.length, (index) {
-          final isCompleted = index <= activeIndex;
-          final isLast = index == _stages.length - 1;
-
-          return Expanded(
-            child: Row(
-              children: [
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    CircleAvatar(
-                      radius: 13,
-                      backgroundColor: isCompleted
-                          ? const Color(0xFF1E88E5)
-                          : Colors.grey.shade300,
-                      child: isCompleted
-                          ? const Icon(Icons.check, size: 15, color: Colors.white)
-                          : Text(
-                              '${index + 1}',
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: Colors.grey.shade700,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                    ),
-                    const SizedBox(height: 6),
-                    SizedBox(
-                      width: 56,
-                      child: Text(
-                        _stages[index],
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        style: TextStyle(
-                          fontSize: 9.5,
-                          fontWeight:
-                              isCompleted ? FontWeight.bold : FontWeight.normal,
-                          color: isCompleted
-                              ? const Color(0xFF1565C0)
-                              : Colors.grey.shade600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                if (!isLast)
-                  Expanded(
-                    child: Container(
-                      height: 3,
-                      margin: const EdgeInsets.only(bottom: 22),
-                      color: index < activeIndex
-                          ? const Color(0xFF1E88E5)
-                          : Colors.grey.shade300,
-                    ),
-                  ),
-              ],
-            ),
-          );
-        }),
-      ),
-    );
-  }
+  String _date(int ms){final d=DateTime.fromMillisecondsSinceEpoch(ms);return '${d.day}/${d.month}/${d.year}  ${d.hour.toString().padLeft(2,'0')}:${d.minute.toString().padLeft(2,'0')}';}
 }

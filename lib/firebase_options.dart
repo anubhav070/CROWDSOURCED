@@ -46,7 +46,6 @@ class DefaultFirebaseOptions {
     messagingSenderId: '878820889104',
     projectId: 'crowdsourcedcivic',
     authDomain: 'crowdsourcedcivic.firebaseapp.com',
-    storageBucket: 'crowdsourcedcivic.firebasestorage.app',
     measurementId: 'G-ZMW5M10KET',
   );
 
@@ -55,7 +54,6 @@ class DefaultFirebaseOptions {
     appId: '1:878820889104:android:aae28d80ed4d3d40f53095',
     messagingSenderId: '878820889104',
     projectId: 'crowdsourcedcivic',
-    storageBucket: 'crowdsourcedcivic.firebasestorage.app',
   );
 
   static const FirebaseOptions ios = FirebaseOptions(
@@ -63,7 +61,6 @@ class DefaultFirebaseOptions {
     appId: '1:878820889104:ios:cd7b221bf397dce9f53095',
     messagingSenderId: '878820889104',
     projectId: 'crowdsourcedcivic',
-    storageBucket: 'crowdsourcedcivic.firebasestorage.app',
     iosBundleId: 'com.example.publicComp',
   );
 
@@ -72,7 +69,6 @@ class DefaultFirebaseOptions {
     appId: '1:878820889104:ios:cd7b221bf397dce9f53095',
     messagingSenderId: '878820889104',
     projectId: 'crowdsourcedcivic',
-    storageBucket: 'crowdsourcedcivic.firebasestorage.app',
     iosBundleId: 'com.example.publicComp',
   );
 
@@ -82,7 +78,6 @@ class DefaultFirebaseOptions {
     messagingSenderId: '878820889104',
     projectId: 'crowdsourcedcivic',
     authDomain: 'crowdsourcedcivic.firebaseapp.com',
-    storageBucket: 'crowdsourcedcivic.firebasestorage.app',
     measurementId: 'G-VKYQS4ZG7P',
   );
 }

@@ -1,63 +1,24 @@
 import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart';
-
 class LocationService {
-  // Check if location services are enabled
-  Future<bool> isLocationServiceEnabled() async {
-    return await Geolocator.isLocationServiceEnabled();
-  }
-
-  // Check location permission
-  Future<LocationPermission> checkPermission() async {
-    return await Geolocator.checkPermission();
-  }
-
-  // Request location permission
-  Future<LocationPermission> requestPermission() async {
-    return await Geolocator.requestPermission();
-  }
-
-  // Get current position
   Future<Position> getCurrentPosition() async {
-    bool serviceEnabled = await isLocationServiceEnabled();
-    if (!serviceEnabled) {
-      throw Exception('Location services are disabled.');
-    }
-
-    LocationPermission permission = await checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await requestPermission();
-      if (permission == LocationPermission.denied) {
-        throw Exception('Location permissions are denied');
-      }
-    }
-
-    if (permission == LocationPermission.deniedForever) {
-      throw Exception(
-          'Location permissions are permanently denied, we cannot request permissions.');
-    }
-
-    return await Geolocator.getCurrentPosition(
-      locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.high,
-      ),
-    );
+    if (!await Geolocator.isLocationServiceEnabled()) throw Exception('Turn on device location (GPS).');
+    var permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) permission = await Geolocator.requestPermission();
+    if (permission == LocationPermission.deniedForever) throw Exception('Allow location in device Settings.');
+    if (permission == LocationPermission.denied) throw Exception('Location permission was denied.');
+    return await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(
+      accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 25)));
   }
-
-  // Alias for CommunityFeedScreen (calls getCurrentLocation)
-  Future<Position> getCurrentLocation() => getCurrentPosition();
-
-  // Get address from coordinates (optional)
   Future<String> getAddressFromLatLng(double lat, double lng) async {
     try {
-      List<Placemark> placemarks = await placemarkFromCoordinates(lat, lng);
-      if (placemarks.isNotEmpty) {
-        Placemark place = placemarks.first;
-        return '${place.street}, ${place.locality}, ${place.country}';
+      final places = await placemarkFromCoordinates(lat,lng).timeout(const Duration(seconds: 5));
+      if (places.isNotEmpty) {
+        final p = places.first;
+        return [p.street,p.subLocality,p.locality].where((v)=> v != null && v.trim().isNotEmpty).join(', ');
       }
-      return 'Unknown Location';
-    } catch (e) {
-      return 'Location: $lat, $lng';
-    }
+    } catch (_) {}
+    return '${lat.toStringAsFixed(5)}, ${lng.toStringAsFixed(5)}';
   }
+  static Map<String,dynamic> body(Position p) => {'latitude':p.latitude,'longitude':p.longitude,'accuracy':p.accuracy};
 }

@@ -1,230 +1,57 @@
-import 'dart:io';
+import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../models/complaint_model.dart';
 import '../services/complaint_service.dart';
-import '../services/storage_service.dart';
+import '../services/location_service.dart';
+import '../widgets/civic_ui.dart';
 
 class SubmitResolutionScreen extends StatefulWidget {
   final Complaint complaint;
-
-  const SubmitResolutionScreen({
-    super.key,
-    required this.complaint,
-  });
-
-  @override
-  State<SubmitResolutionScreen> createState() => _SubmitResolutionScreenState();
+  const SubmitResolutionScreen({super.key,required this.complaint});
+  @override State<SubmitResolutionScreen> createState()=>_SubmitResolutionScreenState();
 }
-
-class _SubmitResolutionScreenState extends State<SubmitResolutionScreen> {
-  final _remarksController = TextEditingController();
-  final _complaintService = ComplaintService();
-  final _storageService = StorageService();
-  final _picker = ImagePicker();
-
-  File? _afterPhoto;
-  bool _submitting = false;
-
-  @override
-  void dispose() {
-    _remarksController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _pickImage(ImageSource source) async {
-    final picked = await _picker.pickImage(
-      source: source,
-      imageQuality: 70,
-    );
-    if (picked != null) {
-      setState(() => _afterPhoto = File(picked.path));
-    }
-  }
-
-  Future<void> _submit() async {
-    if (_afterPhoto == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please capture or select an after-photo proof.')),
-      );
-      return;
-    }
-
-    final remarks = _remarksController.text.trim();
-    if (remarks.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter short resolution remarks.')),
-      );
-      return;
-    }
-
-    setState(() => _submitting = true);
+class _SubmitResolutionScreenState extends State<SubmitResolutionScreen>{
+  final form=GlobalKey<FormState>();
+  final remarks=TextEditingController();
+  Uint8List? photo;Map<String,dynamic>? capturedLocation;bool busy=false,capturing=false;
+  @override void dispose(){remarks.dispose();super.dispose();}
+  Future<void> capture()async{
+    setState(()=>capturing=true);
     try {
-      // Upload proof photo to Firebase Storage
-      final photoUrl = await _storageService.uploadImage(_afterPhoto!);
-
-      // Update Firestore status to 'Pending Admin Verification'
-      await _complaintService.submitResolution(
-        complaintId: widget.complaint.id!,
-        afterPhotoUrl: photoUrl,
-        remarks: remarks,
-      );
-
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Resolution proof sent for Admin verification!'),
-          backgroundColor: Colors.green,
-        ),
-      );
-      Navigator.pop(context, true);
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to submit: $e')),
-      );
-    } finally {
-      if (mounted) setState(() => _submitting = false);
-    }
+      final gps=await LocationService().getCurrentPosition();
+      if(gps.accuracy>100)throw Exception('GPS accuracy is low. Try again outdoors.');
+      final file=await ImagePicker().pickImage(source:ImageSource.camera,maxWidth:1280,maxHeight:1280,imageQuality:75);
+      if(file==null)return;
+      final bytes=await file.readAsBytes();
+      if(bytes.length>3*1024*1024)throw Exception('Photo exceeds 3 MB.');
+      final fresh=await LocationService().getCurrentPosition();
+      if(fresh.accuracy>100)throw Exception('GPS accuracy is low. Capture the image again.');
+      if(mounted)setState((){photo=bytes;capturedLocation=LocationService.body(fresh);});
+    }catch(e){if(mounted)notifyUser(context,e.toString());}finally{if(mounted)setState(()=>capturing=false);}
   }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
-      appBar: AppBar(
-        title: const Text('Submit Resolution Proof'),
-        backgroundColor: const Color(0xFF1565C0),
-        foregroundColor: Colors.white,
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Card(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      widget.complaint.title,
-                      style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(widget.complaint.description),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Category: ${widget.complaint.category} • Status: ${widget.complaint.status}',
-                      style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 18),
-
-            const Text(
-              'After-Work Proof Photo',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            Container(
-              height: 200,
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: Colors.grey.shade200,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: Colors.grey.shade300),
-              ),
-              child: _afterPhoto != null
-                  ? ClipRRect(
-                      borderRadius: BorderRadius.circular(14),
-                      child: Image.file(_afterPhoto!, fit: BoxFit.cover),
-                    )
-                  : const Center(
-                      child: Icon(Icons.camera_alt_outlined,
-                          size: 48, color: Colors.grey),
-                    ),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => _pickImage(ImageSource.camera),
-                    icon: const Icon(Icons.camera_alt),
-                    label: const Text('Camera'),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => _pickImage(ImageSource.gallery),
-                    icon: const Icon(Icons.photo_library),
-                    label: const Text('Gallery'),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 18),
-
-            const Text(
-              'Officer Remarks',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _remarksController,
-              maxLines: 3,
-              decoration: InputDecoration(
-                hintText: 'Describe the work completed on site...',
-                filled: true,
-                fillColor: Colors.white,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-            ),
-            const SizedBox(height: 24),
-
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF2E7D32),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                onPressed: _submitting ? null : _submit,
-                icon: _submitting
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                            color: Colors.white, strokeWidth: 2),
-                      )
-                    : const Icon(Icons.send),
-                label: Text(
-                  _submitting ? 'Submitting...' : 'Send for Admin Verification',
-                  style: const TextStyle(
-                      fontSize: 15, fontWeight: FontWeight.bold),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+  Future<void> submit()async{
+    if(!form.currentState!.validate())return;
+    if(photo==null||capturedLocation==null){notifyUser(context,'Capture a live after-photo first.');return;}
+    setState(()=>busy=true);
+    try{
+      final p=await LocationService().getCurrentPosition();
+      await ComplaintService().action(widget.complaint.id,'submit',{...LocationService.body(p),'capture':capturedLocation,'photo':base64Encode(photo!),'remarks':remarks.text.trim()});
+      if(mounted){notifyUser(context,'Proof submitted for admin verification.');Navigator.pop(context,true);}
+    }catch(e){if(mounted)notifyUser(context,e.toString());}finally{if(mounted)setState(()=>busy=false);}
   }
+  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('Submit resolution')),body:Form(key:form,child:PageBody(children:[
+    Heading(widget.complaint.title,subtitle:'Complete the work at the site and capture a fresh photo.'),
+    const Space(),if(widget.complaint.beforePath!=null||widget.complaint.oldBeforeUrl!=null)Panel(child:PrivatePhoto(complaintId:widget.complaint.id,kind:'before',label:'Before work',path:widget.complaint.beforePath,legacyUrl:widget.complaint.oldBeforeUrl)),
+    const Space(),Panel(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Text('After-work photo',style:Theme.of(context).textTheme.titleLarge),const Space(10),
+      if(photo!=null)ClipRRect(borderRadius:BorderRadius.circular(15),child:Image.memory(photo!,height:230,fit:BoxFit.cover))
+      else const EmptyState(Icons.camera_alt_outlined,'Live camera required','Gallery uploads are not allowed for resolution proof.'),
+      const Space(10),OutlinedButton.icon(onPressed:busy||capturing?null:capture,icon:const Icon(Icons.camera_alt_outlined),label:Text(capturing?'Capturing…':photo==null?'Open camera':'Retake photo')),
+      if(capturedLocation!=null)const Text('GPS captured. Location will be checked again on submission.',style:TextStyle(color:teal,fontSize:12))
+    ])),const Space(),TextFormField(controller:remarks,maxLines:4,maxLength:1000,decoration:const InputDecoration(labelText:'Work completed / remarks',alignLabelWithHint:true),validator:(v)=>v!.trim().length<5?'Describe the work completed':null),
+    const Space(8),const Panel(color:Color(0xFFE3F0E7),child:Text('Admin must verify the photo before the complaint becomes resolved or appears in the community.')),
+    const Space(20),FilledButton.icon(onPressed:busy||capturing?null:submit,icon:const Icon(Icons.upload_rounded),label:Text(busy?'Submitting…':'Send for verification')),
+  ])));
 }

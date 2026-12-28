@@ -2,191 +2,56 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 class Complaint {
-  final String? id;
-  final String title;
-  final String description;
-  final String category;
-  final String status;
-  final String? userId;
-  final String? userEmail;
-  final String? userName;
-  final bool isAnonymous;
-  final DateTime createdAt;
-  final DateTime? updatedAt;
-  final String? imageUrl;
-  final String? location;
-  final double? latitude;
-  final double? longitude;
-
-  Complaint({
-    this.id,
-    required this.title,
-    required this.description,
-    required this.category,
-    this.status = 'Pending',
-    this.userId,
-    this.userEmail,
-    this.userName,
-    this.isAnonymous = false,
-    required this.createdAt,
-    this.updatedAt,
-    this.imageUrl,
-    this.location,
-    this.latitude,
-    this.longitude,
-  });
-
-  // Convert Complaint to Map for Firestore
-  Map<String, dynamic> toMap() {
-    return {
-      'title': title,
-      'description': description,
-      'category': category,
-      'status': status,
-      'userId': userId,
-      'userEmail': userEmail,
-      'userName': userName,
-      'isAnonymous': isAnonymous,
-      'createdAt': createdAt.millisecondsSinceEpoch,
-      'updatedAt': updatedAt?.millisecondsSinceEpoch,
-      'imageUrl': imageUrl,
-      'location': location,
-      'latitude': latitude,
-      'longitude': longitude,
-    };
-  }
-
-  // Create Complaint from Firestore data
-  factory Complaint.fromMap(String id, Map<String, dynamic> map) {
-    // Handle different data types for createdAt (could be Timestamp or int)
-    DateTime parseCreatedAt(dynamic createdAt) {
-      if (createdAt == null) return DateTime.now();
-      if (createdAt is int) {
-        return DateTime.fromMillisecondsSinceEpoch(createdAt);
-      } else if (createdAt is Timestamp) {
-        return createdAt.toDate();
-      } else {
-        return DateTime.now();
-      }
-    }
-
-    DateTime? parseUpdatedAt(dynamic updatedAt) {
-      if (updatedAt == null) return null;
-      if (updatedAt is int) {
-        return DateTime.fromMillisecondsSinceEpoch(updatedAt);
-      } else if (updatedAt is Timestamp) {
-        return updatedAt.toDate();
-      } else {
-        return null;
-      }
-    }
-
-    return Complaint(
-      id: id,
-      title: map['title']?.toString() ?? '',
-      description: map['description']?.toString() ?? '',
-      category: map['category']?.toString() ?? 'General',
-      status: map['status']?.toString() ?? 'Pending',
-      userId: map['userId']?.toString(),
-      userEmail: map['userEmail']?.toString(),
-      userName: map['userName']?.toString(),
-      isAnonymous: map['isAnonymous'] == true,
-      createdAt: parseCreatedAt(map['createdAt']),
-      updatedAt: parseUpdatedAt(map['updatedAt']),
-      imageUrl: map['imageUrl']?.toString(),
-      location: map['location']?.toString(),
-      latitude: map['latitude'] is double ? map['latitude'] : (map['latitude'] is int ? (map['latitude'] as int).toDouble() : null),
-      longitude: map['longitude'] is double ? map['longitude'] : (map['longitude'] is int ? (map['longitude'] as int).toDouble() : null),
-    );
-  }
-
-  // Copy with method for updates
-  Complaint copyWith({
-    String? id,
-    String? title,
-    String? description,
-    String? category,
-    String? status,
-    String? userId,
-    String? userEmail,
-    String? userName,
-    bool? isAnonymous,
-    DateTime? createdAt,
-    DateTime? updatedAt,
-    String? imageUrl,
-    String? location,
-    double? latitude,
-    double? longitude,
-  }) {
-    return Complaint(
-      id: id ?? this.id,
-      title: title ?? this.title,
-      description: description ?? this.description,
-      category: category ?? this.category,
-      status: status ?? this.status,
-      userId: userId ?? this.userId,
-      userEmail: userEmail ?? this.userEmail,
-      userName: userName ?? this.userName,
-      isAnonymous: isAnonymous ?? this.isAnonymous,
-      createdAt: createdAt ?? this.createdAt,
-      updatedAt: updatedAt ?? this.updatedAt,
-      imageUrl: imageUrl ?? this.imageUrl,
-      location: location ?? this.location,
-      latitude: latitude ?? this.latitude,
-      longitude: longitude ?? this.longitude,
-    );
-  }
-
-  // Get display name for user (shows "Anonymous" if anonymous)
-  String get displayUserName => isAnonymous ? 'Anonymous' : (userName ?? userEmail ?? 'Unknown User');
-  
-  // Get display email (shows "Anonymous" if anonymous)
-  String get displayUserEmail => isAnonymous ? 'Anonymous' : (userEmail ?? 'No email');
-
-  // Helper method to check if complaint has location
+  final String id;
+  final Map<String, dynamic> data;
+  Complaint(this.id, this.data);
+  factory Complaint.fromMap(String id, Map<String, dynamic> map) => Complaint(id, map);
+  String get title => data['title']?.toString() ?? 'Untitled complaint';
+  String get description => data['description']?.toString() ?? '';
+  String get category => data['category']?.toString() ?? 'Other';
+  String get status => data['status']?.toString() ?? 'Pending';
+  String get location => data['location']?.toString() ?? '';
+  String get officer => data['assignedOfficerName']?.toString() ?? '';
+  String get reporter => data['userName']?.toString() ?? (data['isAnonymous'] == true ? 'Anonymous' : 'Citizen');
+  String? get beforePath => data['imagePath'] as String?;
+  String? get afterPath => data['afterPhotoPath'] as String?;
+  String? get oldBeforeUrl => data['imageUrl'] as String?;
+  double? get latitude => (data['latitude'] as num?)?.toDouble();
+  double? get longitude => (data['longitude'] as num?)?.toDouble();
   bool get hasLocation => latitude != null && longitude != null;
-
-  // Helper method to check if complaint has image
-  bool get hasImage => imageUrl != null && imageUrl!.isNotEmpty;
-
-  // Get time ago string
-  String get timeAgo {
-    final now = DateTime.now();
-    final difference = now.difference(createdAt);
-
-    if (difference.inDays > 0) {
-      return '${difference.inDays} day${difference.inDays > 1 ? 's' : ''} ago';
-    } else if (difference.inHours > 0) {
-      return '${difference.inHours} hour${difference.inHours > 1 ? 's' : ''} ago';
-    } else if (difference.inMinutes > 0) {
-      return '${difference.inMinutes} minute${difference.inMinutes > 1 ? 's' : ''} ago';
-    } else if (difference.inSeconds > 10) {
-      return '${difference.inSeconds} seconds ago';
-    } else {
-      return 'Just now';
-    }
+  String get priority=>data['priority']?.toString()??'Medium';
+  int get priorityScore=>(data['priorityScore'] as num?)?.toInt()??3;
+  DateTime? get dueAt=>data['dueAt'] is num?DateTime.fromMillisecondsSinceEpoch((data['dueAt'] as num).toInt()):null;
+  bool get overdue=>!['Resolved','Rejected'].contains(status)&&dueAt!=null&&dueAt!.isBefore(DateTime.now());
+  String get slaLabel{
+    if(dueAt==null)return 'No SLA target';
+    final d=dueAt!.difference(DateTime.now());
+    if(['Resolved','Rejected'].contains(status))return 'Target closed';
+    return d.isNegative?'Overdue ${d.inHours.abs()}h':'Target ${d.inHours}h left';
   }
-
-  // Get formatted time string (actual time)
-  String get formattedTime {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final complaintDate = DateTime(createdAt.year, createdAt.month, createdAt.day);
-    
-    if (complaintDate == today) {
-      // Today - show time
-      return '${createdAt.hour.toString().padLeft(2, '0')}:${createdAt.minute.toString().padLeft(2, '0')}';
-    } else if (complaintDate == today.subtract(const Duration(days: 1))) {
-      // Yesterday
-      return 'Yesterday ${createdAt.hour.toString().padLeft(2, '0')}:${createdAt.minute.toString().padLeft(2, '0')}';
-    } else {
-      // Older - show date
-      return '${createdAt.day}/${createdAt.month}/${createdAt.year}';
-    }
+  DateTime get createdAt {
+    final t = data['createdAt'];
+    return t is Timestamp ? t.toDate() : t is num ? DateTime.fromMillisecondsSinceEpoch(t.toInt()) : DateTime.fromMillisecondsSinceEpoch(0);
+  }
+  String get dateLabel => '${createdAt.day}/${createdAt.month}/${createdAt.year}';
+}
+class ComplaintStatus {
+  static const pending = 'Pending';
+  static const assigned = 'Assigned';
+  static const onSite = 'On Site';
+  static const review = 'Pending Admin Verification';
+  static const rework = 'Needs Rework';
+  static const resolved = 'Resolved';
+  static const rejected = 'Rejected';
+  static const all = [pending, assigned, onSite, review, rework, resolved, rejected];
+  static String label(String s) => s == review ? 'Awaiting approval' : s;
+  static Color color(String s) {
+    if (s == resolved) return const Color(0xFF07845C);
+    if (s == rejected || s == rework) return const Color(0xFFB83E41);
+    if (s == assigned || s == onSite) return const Color(0xFF315DCE);
+    return const Color(0xFF9B6505);
   }
 }
-
-// Complaint categories with enhanced data
 class ComplaintCategories {
   static const List<String> categories = [
     'Road Issues',
@@ -267,81 +132,3 @@ class ComplaintCategories {
   }
 }
 
-// Complaint status with enhanced functionality
-class ComplaintStatus {
-  static const String pending = 'Pending';
-  static const String inProgress = 'In Progress';
-  static const String resolved = 'Resolved';
-  static const String rejected = 'Rejected';
-
-  static const List<String> allStatuses = [
-    pending,
-    inProgress,
-    resolved,
-    rejected,
-  ];
-
-  static Color getStatusColor(String status) {
-    switch (status) {
-      case 'Pending':
-        return Colors.orange;
-      case 'In Progress':
-        return Colors.blue;
-      case 'Resolved':
-        return Colors.green;
-      case 'Rejected':
-        return Colors.red;
-      default:
-        return Colors.grey;
-    }
-  }
-
-  static IconData getStatusIcon(String status) {
-    switch (status) {
-      case 'Pending':
-        return Icons.access_time;
-      case 'In Progress':
-        return Icons.build;
-      case 'Resolved':
-        return Icons.check_circle;
-      case 'Rejected':
-        return Icons.cancel;
-      default:
-        return Icons.help;
-    }
-  }
-
-  static String getStatusDescription(String status) {
-    switch (status) {
-      case 'Pending':
-        return 'Your complaint is waiting for review';
-      case 'In Progress':
-        return 'Your complaint is being addressed';
-      case 'Resolved':
-        return 'Your complaint has been resolved';
-      case 'Rejected':
-        return 'Your complaint was not accepted';
-      default:
-        return 'Unknown status';
-    }
-  }
-
-  // Get next possible status for status progression
-  static List<String> getNextPossibleStatus(String currentStatus) {
-    switch (currentStatus) {
-      case pending:
-        return [inProgress, rejected];
-      case inProgress:
-        return [resolved, pending];
-      case resolved:
-        return [inProgress];
-      case rejected:
-        return [pending];
-      default:
-        return [pending];
-    }
-  }
-}
-
-// Add this import at the top of your file if using Timestamp
-// import 'package:cloud_firestore/cloud_firestore.dart';

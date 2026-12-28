@@ -1,746 +1,105 @@
-import 'dart:async';
-import 'dart:io';
+import 'dart:convert';
+import 'dart:typed_data';
+import 'dart:math';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:public_complaint_app/services/location_service.dart';
-import '../services/complaint_service.dart';
-import '../services/auth_service.dart';
-import '../services/location_service.dart';
-import '../services/image_service.dart';
 import '../models/complaint_model.dart';
-
+import '../services/api_service.dart';
+import '../services/location_service.dart';
+import '../widgets/civic_ui.dart';
+import '../widgets/ai_result_panel.dart';
 
 class FileComplaintScreen extends StatefulWidget {
-  const FileComplaintScreen({Key? key}) : super(key: key);
-
-  @override
-  State<FileComplaintScreen> createState() => _FileComplaintScreenState();
+  final Map<String,dynamic>? draft; final String language;
+  const FileComplaintScreen({super.key,this.draft,this.language="en"});
+  @override State<FileComplaintScreen> createState()=>_FileComplaintScreenState();
 }
-
 class _FileComplaintScreenState extends State<FileComplaintScreen> {
-  final _formKey = GlobalKey<FormState>();
-  final TextEditingController _titleController = TextEditingController();
-  final TextEditingController _descriptionController = TextEditingController();
-
-  late String _selectedCategory;
-  bool _isSubmitting = false;
-  bool _isGettingLocation = false;
-  File? _selectedImage;
-  String? _locationAddress;
-  double? _latitude;
-  double? _longitude;
-
-  final ComplaintService _complaintService = ComplaintService();
-  final LocationService _locationService = LocationService();
-  final ImageService _imageService = ImageService();
-
-  @override
-  void initState() {
-    super.initState();
-    final categories = ComplaintCategories.categories;
-    debugPrint('🔍 [DEBUG] Available Categories: $categories');
-    _selectedCategory = categories.contains('Road Issues')
-        ? 'Road Issues'
-        : (categories.isNotEmpty ? categories.first : 'General');
+  final form=GlobalKey<FormState>();
+  final title=TextEditingController(), description=TextEditingController(), address=TextEditingController();
+  String category=ComplaintCategories.categories.first;
+  Position? position;
+  Uint8List? photo;
+  bool busy=false, locating=false, picking=false,analyzing=false;
+  late String language=widget.language;
+  Map<String,dynamic>? analysis;
+  final String requestId='${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(1<<30)}';
+  @override void initState(){
+    super.initState();final d=widget.draft;
+    if(d!=null){title.text=d['title']?.toString()??'';description.text=d['description']?.toString()??'';
+      if(ComplaintCategories.categories.contains(d['category']))category=d['category'] as String;analysis=d;}
   }
-
-  @override
-  void dispose() {
-    _titleController.dispose();
-    _descriptionController.dispose();
-    super.dispose();
+  Future<void> analyze()async{
+    final text=description.text.trim();
+    if(text.length<5){notifyUser(context,'Add a description before analyzing.');return;}
+    setState(()=>analyzing=true);
+    try{final d=await ApiService.post('/ai/analyze',{'text':text,'language':language,if(photo!=null)'photo':base64Encode(photo!)});
+      if(mounted)setState(()=>analysis=Map<String,dynamic>.from(d as Map));
+    }catch(e){if(mounted)notifyUser(context,e.toString());}finally{if(mounted)setState(()=>analyzing=false);}
   }
-
-  void _showSnackBar(String message, {bool isError = false}) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            Icon(
-              isError ? Icons.error_outline_rounded : Icons.check_circle_rounded,
-              color: Colors.white,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                message,
-                style: const TextStyle(fontWeight: FontWeight.w500),
-              ),
-            ),
-          ],
-        ),
-        backgroundColor: isError ? Colors.red.shade700 : Colors.green.shade600,
-        behavior: SnackBarBehavior.floating,
-        duration: Duration(seconds: isError ? 5 : 3),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      ),
-    );
+  void applySuggestion(){
+    final d=analysis;if(d==null)return;
+    setState((){if(title.text.trim().isEmpty)title.text=d['title']?.toString()??'';
+      if(ComplaintCategories.categories.contains(d['category'])) category=d['category'] as String;});
   }
-
-  Future<void> _pickImageFromCamera() async {
-    try {
-      final XFile? image = await _imageService.pickImageFromCamera();
-      if (image != null && mounted) {
-        setState(() {
-          _selectedImage = File(image.path);
-        });
-        debugPrint('🔍 [DEBUG] Camera image selected: ${image.path}');
-      }
-    } catch (e, stack) {
-      debugPrint('❌ [DEBUG] Camera error: $e\n$stack');
-      _showSnackBar('Failed to capture image: $e', isError: true);
-    }
+  @override void dispose(){title.dispose();description.dispose();address.dispose();super.dispose();}
+  Future<void> locate() async {
+    setState(()=>locating=true);
+    try{final p=await LocationService().getCurrentPosition();
+      if(p.accuracy>100)throw Exception('GPS accuracy is low. Try again outdoors.');
+      final place=await LocationService().getAddressFromLatLng(p.latitude,p.longitude);
+      if(mounted)setState((){position=p;address.text=place;});
+    }catch(e){if(mounted)notifyUser(context,e.toString());}finally{if(mounted)setState(()=>locating=false);}
   }
-
-  Future<void> _pickImageFromGallery() async {
-    try {
-      final XFile? image = await _imageService.pickImageFromGallery();
-      if (image != null && mounted) {
-        setState(() {
-          _selectedImage = File(image.path);
-        });
-        debugPrint('🔍 [DEBUG] Gallery image selected: ${image.path}');
-      }
-    } catch (e, stack) {
-      debugPrint('❌ [DEBUG] Gallery error: $e\n$stack');
-      _showSnackBar('Failed to pick image: $e', isError: true);
-    }
+  Future<void> pick(ImageSource source) async {
+    setState(()=>picking=true);
+    try{
+      final file=await ImagePicker().pickImage(source:source,maxWidth:1280,maxHeight:1280,imageQuality:75);
+      if(file==null)return;
+      final bytes=await file.readAsBytes();
+      if(bytes.length>3*1024*1024)throw Exception('Photo too large. Capture another image.');
+      if(mounted)setState(()=>photo=bytes);
+    }catch(e){if(mounted)notifyUser(context,e.toString());}finally{if(mounted)setState(()=>picking=false);}
   }
-
-  Future<void> _getCurrentLocation() async {
-    setState(() => _isGettingLocation = true);
-    debugPrint('🔍 [DEBUG] Step 1: Requesting current GPS position...');
-
-    try {
-      final position = await _locationService.getCurrentPosition();
-      debugPrint('🔍 [DEBUG] Step 2: Position received -> ${position.latitude}, ${position.longitude}');
-
-      final address = await _locationService.getAddressFromLatLng(
-        position.latitude,
-        position.longitude,
-      );
-      debugPrint('🔍 [DEBUG] Step 3: Address resolved -> $address');
-
-      if (!mounted) return;
-      setState(() {
-        _latitude = position.latitude;
-        _longitude = position.longitude;
-        _locationAddress = address;
-        _isGettingLocation = false;
-      });
-      _showSnackBar('Location captured successfully!');
-    } catch (e, stack) {
-      debugPrint('❌ [DEBUG] Location error: $e\n$stack');
-      if (!mounted) return;
-      setState(() => _isGettingLocation = false);
-      _showSnackBar('Failed to get location: $e', isError: true);
-    }
+  Future<void> submit()async{
+    if(!form.currentState!.validate())return;
+    if(position==null){notifyUser(context,'Capture the problem location first.');return;}
+    setState(()=>busy=true);
+    try{
+      await ApiService.post('/complaints',{'title':title.text.trim(),'description':description.text.trim(),
+        'category':category,'location':address.text.trim(),'language':language,'requestId':requestId,...LocationService.body(position!),
+        if(photo!=null)'photo':base64Encode(photo!)});
+      if(mounted){notifyUser(context,'Complaint sent privately to the admin.');Navigator.pop(context,true);}
+    }catch(e){if(mounted)notifyUser(context,e.toString());}finally{if(mounted)setState(()=>busy=false);}
   }
-
-  void _removeImage() {
-    setState(() {
-      _selectedImage = null;
-    });
-  }
-
-  Future<void> _submitComplaint() async {
-    debugPrint('🚀 [DEBUG] Submit button clicked!');
-    FocusScope.of(context).unfocus();
-
-    if (!_formKey.currentState!.validate()) {
-      debugPrint('⚠️ [DEBUG] Form validation failed! Check title/description.');
-      return;
-    }
-
-    setState(() => _isSubmitting = true);
-
-    try {
-      debugPrint('🔍 [DEBUG] Step 1: Checking AuthService user...');
-      final authService = Provider.of<AuthService>(context, listen: false);
-      final user = authService.user;
-
-      if (user == null) {
-        throw Exception('User is NULL (not logged in). Please log in again.');
-      }
-      debugPrint('✅ [DEBUG] User verified -> UID: ${user.uid}, Email: ${user.email}');
-
-      const String? uploadedImageUrl = null;
-      if (_selectedImage != null) {
-        debugPrint('ℹ️ [DEBUG] Image selected (${_selectedImage!.path}), skipping upload (ImageService upload disabled).');
-      }
-
-      debugPrint('🔍 [DEBUG] Step 2: Building Complaint model...');
-      final complaint = Complaint(
-        title: _titleController.text.trim(),
-        description: _descriptionController.text.trim(),
-        category: _selectedCategory,
-        userId: user.uid,
-        userEmail: user.email ?? '',
-        userName: user.displayName,
-        createdAt: DateTime.now(),
-        location: _locationAddress,
-        latitude: _latitude,
-        longitude: _longitude,
-        imageUrl: uploadedImageUrl,
-      );
-      debugPrint('✅ [DEBUG] Complaint model created -> Category: $_selectedCategory, Title: ${complaint.title}');
-
-      debugPrint('🔍 [DEBUG] Step 3: Sending complaint to Firestore via ComplaintService.createComplaint()...');
-      await _complaintService.createComplaint(complaint).timeout(
-        const Duration(seconds: 15),
-        onTimeout: () {
-          throw TimeoutException('Firestore write timed out after 15s. Check internet or Firestore database setup.');
-        },
-      );
-
-      debugPrint('🎉 [DEBUG] Step 4: Complaint saved to Firestore successfully!');
-      if (!mounted) return;
-      _showSnackBar('Complaint filed successfully!');
-      Navigator.pop(context);
-    } catch (e, stackTrace) {
-      debugPrint('❌ [DEBUG] COMPLAINT SUBMIT FAILED!');
-      debugPrint('❌ [DEBUG] Error Type: ${e.runtimeType}');
-      debugPrint('❌ [DEBUG] Error Message: $e');
-      debugPrint('❌ [DEBUG] StackTrace:\n$stackTrace');
-      _showSnackBar('Failed: $e', isError: true);
-    } finally {
-      if (mounted) {
-        setState(() => _isSubmitting = false);
-      }
-      debugPrint('🏁 [DEBUG] Submit process finished.');
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.grey.shade100,
-      appBar: AppBar(
-        elevation: 0,
-        backgroundColor: Colors.blue.shade800,
-        foregroundColor: Colors.white,
-        title: const Text(
-          'File a Complaint',
-          style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 0.3),
-        ),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded),
-          onPressed: _isSubmitting ? null : () => Navigator.pop(context),
-        ),
-      ),
-      body: SingleChildScrollView(
-        child: Column(
-          children: [
-            // Top Subtle Curved Banner
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 22),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.blue.shade800,
-                    Colors.indigo.shade700,
-                  ],
-                ),
-                borderRadius: const BorderRadius.only(
-                  bottomLeft: Radius.circular(24),
-                  bottomRight: Radius.circular(24),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.16),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(
-                      Icons.campaign_rounded,
-                      color: Colors.white,
-                      size: 28,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Report a Civic Issue',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 17,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Provide clear details, photo & location for faster resolution',
-                          style: TextStyle(
-                            color: Colors.white.withOpacity(0.85),
-                            fontSize: 12.5,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            // Form Content
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Section 1: Issue Details Card
-                    _buildSectionCard(
-                      title: 'Issue Details',
-                      icon: Icons.edit_note_rounded,
-                      children: [
-                        // Category Dropdown
-                        DropdownButtonFormField<String>(
-                          value: _selectedCategory,
-                          decoration: InputDecoration(
-                            labelText: 'Category',
-                            prefixIcon: Icon(
-                              ComplaintCategories.getCategoryIcon(_selectedCategory),
-                              color: ComplaintCategories.getCategoryColor(_selectedCategory),
-                            ),
-                            filled: true,
-                            fillColor: Colors.grey.shade50,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide(color: Colors.grey.shade300),
-                            ),
-                          ),
-                          items: ComplaintCategories.categories.map((category) {
-                            final catColor = ComplaintCategories.getCategoryColor(category);
-                            return DropdownMenuItem(
-                              value: category,
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    ComplaintCategories.getCategoryIcon(category),
-                                    size: 18,
-                                    color: catColor,
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Text(category),
-                                ],
-                              ),
-                            );
-                          }).toList(),
-                          onChanged: _isSubmitting
-                              ? null
-                              : (value) {
-                                  if (value != null) {
-                                    setState(() => _selectedCategory = value);
-                                  }
-                                },
-                        ),
-                        const SizedBox(height: 16),
-
-                        // Title Field
-                        TextFormField(
-                          controller: _titleController,
-                          textCapitalization: TextCapitalization.sentences,
-                          textInputAction: TextInputAction.next,
-                          enabled: !_isSubmitting,
-                          decoration: InputDecoration(
-                            labelText: 'Complaint Title',
-                            hintText: 'e.g., Deep pothole near Shivane Chowk',
-                            prefixIcon: const Icon(Icons.title_rounded),
-                            filled: true,
-                            fillColor: Colors.grey.shade50,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide(color: Colors.grey.shade300),
-                            ),
-                          ),
-                          validator: (value) {
-                            final trimmed = value?.trim() ?? '';
-                            if (trimmed.isEmpty) {
-                              return 'Please enter a complaint title';
-                            }
-                            if (trimmed.length < 5) {
-                              return 'Title must be at least 5 characters';
-                            }
-                            return null;
-                          },
-                        ),
-                        const SizedBox(height: 16),
-
-                        // Description Field
-                        TextFormField(
-                          controller: _descriptionController,
-                          maxLines: 4,
-                          textCapitalization: TextCapitalization.sentences,
-                          enabled: !_isSubmitting,
-                          decoration: InputDecoration(
-                            labelText: 'Description',
-                            hintText: 'Describe the issue, landmark, and severity...',
-                            alignLabelWithHint: true,
-                            filled: true,
-                            fillColor: Colors.grey.shade50,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide(color: Colors.grey.shade300),
-                            ),
-                          ),
-                          validator: (value) {
-                            final trimmed = value?.trim() ?? '';
-                            if (trimmed.isEmpty) {
-                              return 'Please describe the issue';
-                            }
-                            if (trimmed.length < 10) {
-                              return 'Please provide at least 10 characters';
-                            }
-                            return null;
-                          },
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-
-                    // Section 2: Evidence Photo Card
-                    _buildSectionCard(
-                      title: 'Photo Evidence (Optional)',
-                      icon: Icons.camera_alt_outlined,
-                      children: [
-                        if (_selectedImage != null)
-                          Column(
-                            children: [
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(14),
-                                child: Image.file(
-                                  _selectedImage!,
-                                  height: 180,
-                                  width: double.infinity,
-                                  fit: BoxFit.cover,
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: OutlinedButton.icon(
-                                      onPressed: _isSubmitting ? null : _removeImage,
-                                      icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                                      label: const Text('Remove'),
-                                      style: OutlinedButton.styleFrom(
-                                        foregroundColor: Colors.red.shade700,
-                                        side: BorderSide(color: Colors.red.shade300),
-                                        padding: const EdgeInsets.symmetric(vertical: 11),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(10),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: ElevatedButton.icon(
-                                      onPressed: _isSubmitting ? null : _pickImageFromCamera,
-                                      icon: const Icon(Icons.camera_alt_rounded, size: 18),
-                                      label: const Text('Retake'),
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: Colors.blue.shade700,
-                                        foregroundColor: Colors.white,
-                                        padding: const EdgeInsets.symmetric(vertical: 11),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(10),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          )
-                        else
-                          Row(
-                            children: [
-                              Expanded(
-                                child: _buildPhotoOptionButton(
-                                  icon: Icons.camera_alt_rounded,
-                                  label: 'Take Photo',
-                                  color: Colors.blue.shade700,
-                                  onTap: _isSubmitting ? null : _pickImageFromCamera,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: _buildPhotoOptionButton(
-                                  icon: Icons.photo_library_rounded,
-                                  label: 'From Gallery',
-                                  color: Colors.indigo.shade600,
-                                  onTap: _isSubmitting ? null : _pickImageFromGallery,
-                                ),
-                              ),
-                            ],
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-
-                    // Section 3: Location Card
-                    _buildSectionCard(
-                      title: 'Issue Location',
-                      icon: Icons.location_on_outlined,
-                      children: [
-                        if (_locationAddress != null) ...[
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: Colors.green.shade50,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: Colors.green.shade200),
-                            ),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Icon(
-                                  Icons.check_circle_rounded,
-                                  color: Colors.green.shade700,
-                                  size: 20,
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        _locationAddress!,
-                                        style: TextStyle(
-                                          color: Colors.green.shade900,
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 13.5,
-                                        ),
-                                      ),
-                                      if (_latitude != null && _longitude != null) ...[
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          'GPS: ${_latitude!.toStringAsFixed(5)}, ${_longitude!.toStringAsFixed(5)}',
-                                          style: TextStyle(
-                                            color: Colors.green.shade700,
-                                            fontSize: 11.5,
-                                          ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          SizedBox(
-                            width: double.infinity,
-                            child: OutlinedButton.icon(
-                              onPressed: (_isGettingLocation || _isSubmitting)
-                                  ? null
-                                  : _getCurrentLocation,
-                              icon: _isGettingLocation
-                                  ? const SizedBox(
-                                      height: 16,
-                                      width: 16,
-                                      child: CircularProgressIndicator(strokeWidth: 2),
-                                    )
-                                  : const Icon(Icons.my_location_rounded, size: 18),
-                              label: Text(
-                                _isGettingLocation
-                                    ? 'Updating Location...'
-                                    : 'Refresh Current Location',
-                              ),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: Colors.blue.shade700,
-                                side: BorderSide(color: Colors.blue.shade300),
-                                padding: const EdgeInsets.symmetric(vertical: 11),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ] else
-                          SizedBox(
-                            width: double.infinity,
-                            child: OutlinedButton.icon(
-                              onPressed: (_isGettingLocation || _isSubmitting)
-                                  ? null
-                                  : _getCurrentLocation,
-                              icon: _isGettingLocation
-                                  ? const SizedBox(
-                                      height: 18,
-                                      width: 18,
-                                      child: CircularProgressIndicator(strokeWidth: 2),
-                                    )
-                                  : Icon(
-                                      Icons.my_location_rounded,
-                                      color: Colors.blue.shade700,
-                                    ),
-                              label: Text(
-                                _isGettingLocation
-                                    ? 'Fetching GPS Location...'
-                                    : 'Detect Current Location',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.blue.shade700,
-                                ),
-                              ),
-                              style: OutlinedButton.styleFrom(
-                                backgroundColor: Colors.blue.shade50.withOpacity(0.5),
-                                side: BorderSide(color: Colors.blue.shade200),
-                                padding: const EdgeInsets.symmetric(vertical: 14),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 24),
-
-                    // Submit Button
-                    SizedBox(
-                      height: 52,
-                      child: ElevatedButton.icon(
-                        onPressed: _isSubmitting ? null : _submitComplaint,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.blue.shade700,
-                          foregroundColor: Colors.white,
-                          elevation: 3,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                        icon: _isSubmitting
-                            ? const SizedBox(
-                                height: 20,
-                                width: 20,
-                                child: CircularProgressIndicator(
-                                  color: Colors.white,
-                                  strokeWidth: 2.5,
-                                ),
-                              )
-                            : const Icon(Icons.send_rounded),
-                        label: Text(
-                          _isSubmitting ? 'Submitting...' : 'Submit Complaint',
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 0.4,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSectionCard({
-    required String title,
-    required IconData icon,
-    required List<Widget> children,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, size: 20, color: Colors.blue.shade700),
-              const SizedBox(width: 8),
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.grey.shade900,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          ...children,
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPhotoOptionButton({
-    required IconData icon,
-    required String label,
-    required Color color,
-    required VoidCallback? onTap,
-  }) {
-    return Material(
-      color: color.withOpacity(0.06),
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: color.withOpacity(0.25)),
-          ),
-          child: Column(
-            children: [
-              Icon(icon, color: color, size: 28),
-              const SizedBox(height: 8),
-              Text(
-                label,
-                style: TextStyle(
-                  color: color,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13.5,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('New complaint')),body:Form(key:form,child:PageBody(children:[
+    const Heading('Report an issue',subtitle:'Tell us what needs fixing and where it is happening.'),
+    const Space(),const Panel(color:Color(0xFFE3F0E7),child:Row(children:[Icon(Icons.lock_outline,color:teal),SizedBox(width:10),Expanded(child:Text('Private until verified. Only you and authorized staff can see your complaint.'))])),
+    const Space(),TextFormField(controller:title,maxLength:100,decoration:const InputDecoration(labelText:'Issue title',hintText:'e.g. Pothole near school'),validator:(v)=>v!.trim().length<3?'Enter an issue title':null),
+    const Space(12),DropdownButtonFormField<String>(value:category,isExpanded:true,decoration:const InputDecoration(labelText:'Category'),
+      items:ComplaintCategories.categories.map((c)=>DropdownMenuItem(value:c,child:Text(c))).toList(),onChanged:busy?null:(v)=>setState(()=>category=v!)),
+    const Space(15),TextFormField(controller:description,maxLines:4,maxLength:2000,decoration:const InputDecoration(labelText:'Describe the issue',alignLabelWithHint:true),validator:(v)=>v!.trim().length<5?'Add a short description':null),
+    const Space(),Panel(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Row(children:[const Icon(Icons.location_on_outlined,color:teal),const SizedBox(width:8),Text('Complaint location',style:Theme.of(context).textTheme.titleMedium)]),
+      const Space(10),Text(position==null?'Visit the issue location and capture GPS.':'GPS captured • ~${position!.accuracy.round()} m accuracy',style:const TextStyle(color:muted)),
+      const Space(10),OutlinedButton.icon(onPressed:locating||busy?null:locate,icon:const Icon(Icons.my_location),label:Text(locating?'Locating…':position==null?'Capture GPS location':'Capture again')),
+      if(position!=null)...[const Space(10),TextFormField(controller:address,maxLength:300,decoration:const InputDecoration(labelText:'Landmark / address',counterText:''))],
+    ])),
+    const Space(),Panel(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Text('Before photo (optional)',style:Theme.of(context).textTheme.titleMedium),const Space(10),
+      if(photo!=null)ClipRRect(borderRadius:BorderRadius.circular(14),child:Image.memory(photo!,height:190,fit:BoxFit.cover)),
+      if(photo==null)const EmptyState(Icons.add_a_photo_outlined,'Add evidence','A clear photo helps the officer understand the problem.'),
+      const Space(10),Row(children:[Expanded(child:OutlinedButton.icon(onPressed:busy||picking?null:()=>pick(ImageSource.camera),icon:const Icon(Icons.camera_alt_outlined),label:const Text('Camera'))),const SizedBox(width:8),
+        Expanded(child:OutlinedButton.icon(onPressed:busy||picking?null:()=>pick(ImageSource.gallery),icon:const Icon(Icons.photo_library_outlined),label:const Text('Gallery')))]),
+      if(photo!=null)TextButton(onPressed:busy?null:()=>setState(()=>photo=null),child:const Text('Remove photo')),
+    ])),
+    const Space(),Panel(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Row(children:[const Icon(Icons.auto_awesome,color:teal),const SizedBox(width:8),Expanded(child:Text('CivicAI analysis',style:Theme.of(context).textTheme.titleMedium))]),
+      const Space(8),DropdownButtonFormField<String>(value:language,decoration:const InputDecoration(labelText:'Report language'),items:const [DropdownMenuItem(value:'en',child:Text('English')),DropdownMenuItem(value:'hi',child:Text('हिंदी')),DropdownMenuItem(value:'mr',child:Text('मराठी'))],onChanged:busy||analyzing?null:(v)=>setState(()=>language=v!)),
+      const Space(10),OutlinedButton.icon(onPressed:busy||analyzing||picking?null:analyze,icon:const Icon(Icons.auto_awesome),label:Text(analyzing?'Analyzing…':'Analyze text & photo')),
+      if(analysis!=null)...[const Space(10),AiResultPanel(result:analysis!),const Space(8),TextButton(onPressed:busy?null:applySuggestion,child:const Text('Use suggested category'))]
+    ])),
+    const Space(22),FilledButton.icon(onPressed:busy||locating||picking||analyzing?null:submit,icon:const Icon(Icons.send_rounded),label:Text(busy?'Submitting…':'Submit complaint')),
+  ])));
 }

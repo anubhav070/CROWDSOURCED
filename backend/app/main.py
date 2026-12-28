@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-app = FastAPI(title="Civic Issue AI & Geo Backend", version="1.0.0")
+app = FastAPI(title="Civic Issue AI & Geo Backend", version="2.0.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -146,3 +146,7 @@ def check_distance(req: DistanceRequest):
         "is_duplicate_50m": dist_km <= 0.05,
         "within_5km": dist_km <= 5.0,
     }
+
+# Secure civic workflow endpoints; AI and geo APIs above remain available.
+from .civic_api import router as civic_router
+app.include_router(civic_router)
